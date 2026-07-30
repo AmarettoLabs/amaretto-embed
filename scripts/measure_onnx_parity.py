@@ -69,8 +69,10 @@ def resolve_tokenizer(arg) -> Path:
 
 
 def encode_batch(tok, texts):
-    encs = [tok.encode(t) for t in texts]
-    ids = [e.ids[:MAX_TOKENS] for e in encs]
+    # Truncation is configured on the tokenizer (see load_tokenizer), NOT by slicing
+    # e.ids — slicing happens after post-processing and would drop the trailing <eos>
+    # on any input at the limit, which is not what sentence-transformers does.
+    ids = [tok.encode(t).ids for t in texts]
     n = max(len(x) for x in ids)
     input_ids = np.full((len(ids), n), PAD_ID, dtype=np.int64)
     mask = np.zeros((len(ids), n), dtype=np.int64)
@@ -78,6 +80,21 @@ def encode_batch(tok, texts):
         input_ids[i, :len(row)] = row
         mask[i, :len(row)] = 1
     return input_ids, mask, [len(x) for x in ids]
+
+
+def sha256_file(path: Path) -> str:
+    """SHA-256 of the measured file, so the evidence provably describes specific bytes.
+
+    Without this, onnx_parity.json records sizes and versions but nothing that ties the
+    numbers to the binaries actually published — the gate could not tell stale evidence
+    from current evidence if a rebuild changed the file but kept its size.
+    """
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def inspect_graph(onnx_path: Path) -> dict:
@@ -92,7 +109,9 @@ def inspect_graph(onnx_path: Path) -> dict:
     domains = dict(collections.Counter(n.domain or "ai.onnx" for n in m.graph.node))
     return {
         "file": onnx_path.name,
+        "size_bytes": onnx_path.stat().st_size,
         "size_mb": round(onnx_path.stat().st_size / 1e6),
+        "sha256": sha256_file(onnx_path),
         "domains": domains,
         "portable": "com.microsoft" not in domains,
         "opset": {(o.domain or "ai.onnx"): o.version for o in m.opset_import},
@@ -169,6 +188,9 @@ def main() -> int:
 
     tok_file = resolve_tokenizer(args.tokenizer)
     tok = Tokenizer.from_file(str(tok_file))
+    # Truncate the SEQUENCE, so the post-processor still appends <eos>. Slicing the
+    # resulting ids instead would silently drop it at the limit.
+    tok.enable_truncation(max_length=MAX_TOKENS)
 
     # Child mode: measure a single build and emit JSON. Each build MUST run in its own
     # process because ru_maxrss is a process-wide high-water mark — measuring two builds

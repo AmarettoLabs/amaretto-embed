@@ -2,17 +2,21 @@
 """Release-gate checks for amaretto-embed. Runs in CI on every push.
 
 Offline checks (committed files only — deterministic, no downloads):
+  * CITATION.cff does not lag behind the newest release tag.
   * every MTEB result JSON parses, and the teacher->student ratios it yields match
     the numbers claimed in the model card (within tolerance).
   * checksums.sha256 is well-formed and covers the expected model-defining files.
-  * the committed torch-anchored GGUF fidelity meets its floors, and the two parity
-    evidence files agree with each other and with the committed prompt set.
+  * the committed torch-anchored GGUF and ONNX fidelity meet their floors, and the
+    parity evidence files agree with each other and with the committed prompt set.
 
 Online checks, opt-in (each needs network):
   * --check-hf     the published config.json satisfies the invariants that define a
                    correct build: sliding_window == 512 (an effective window of 257,
                    matching the teacher), vocab_size == 60498, 24 layers,
-                   bidirectional attention.
+                   bidirectional attention. Also verifies that the published ONNX
+                   binaries are the ones parity/onnx_parity.json describes, by
+                   comparing their Hub LFS oids (which are sha256) against the
+                   hashes recorded at measurement time — no downloads.
   * --check-model  the published model still reproduces the committed reference
                    vectors (also needs sentence-transformers).
 
@@ -25,6 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL_ID = "AmarettoLabs/amaretto-embed-148m"
+ONNX_MODEL_ID = "AmarettoLabs/amaretto-embed-148m-ONNX"
 MODEL_DIR = ROOT / "models" / "amaretto-embed-148m"
 RESULTS = MODEL_DIR / "results"
 CHECKSUMS = MODEL_DIR / "checksums.sha256"
@@ -159,6 +164,52 @@ def check_parity() -> list:
     return fails
 
 
+def check_version() -> list:
+    """CITATION.cff must not lag behind the newest release tag.
+
+    The failure this catches is tagging v1.1.0 while CITATION.cff still says 1.0.0, so
+    anyone citing the repo cites the wrong version. Deliberately one-directional:
+    CITATION ahead of the newest tag is the normal pre-release state (bump, then tag),
+    so only CITATION *behind* a tag fails. Skips quietly where git or tags are absent —
+    a shallow CI checkout without tags should not fail the gate.
+    """
+    import re
+    import subprocess
+
+    cff = ROOT / "CITATION.cff"
+    if not cff.is_file():
+        return ["MISSING CITATION.cff"]
+    m = re.search(r'^version:\s*"?([0-9]+(?:\.[0-9]+)*)"?\s*$', cff.read_text(), re.M)
+    if not m:
+        return ["CITATION.cff has no parseable version field"]
+    cff_version = m.group(1)
+
+    def parse(v):
+        return tuple(int(x) for x in v.split("."))
+
+    try:
+        out = subprocess.run(["git", "tag", "--list", "v*"], cwd=ROOT,
+                             capture_output=True, text=True, timeout=15)
+        tags = [t.strip().lstrip("v") for t in out.stdout.split() if t.strip()]
+        tags = [t for t in tags if re.fullmatch(r"[0-9]+(\.[0-9]+)*", t)]
+    except Exception as e:
+        print(f"  version: CITATION.cff {cff_version} (git tags unavailable: "
+              f"{type(e).__name__}) — skipping tag comparison")
+        return []
+
+    if not tags:
+        print(f"  version: CITATION.cff {cff_version} (no release tags found) OK")
+        return []
+    newest = max(tags, key=parse)
+    ok = parse(cff_version) >= parse(newest)
+    print(f"  version: CITATION.cff {cff_version}, newest tag v{newest}  "
+          f"{'OK' if ok else 'CITATION LAGS TAG'}")
+    if not ok:
+        return [f"CITATION.cff says {cff_version} but tag v{newest} exists — bump "
+                f"CITATION.cff before or with the tag"]
+    return []
+
+
 def check_onnx_parity() -> list:
     """Layer 1 (offline): the committed ONNX fidelity meets its floors.
 
@@ -251,6 +302,49 @@ def check_torch_reference() -> list:
     return fails
 
 
+def check_onnx_published() -> list:
+    """The PUBLISHED ONNX binaries are the ones the committed evidence describes.
+
+    Uses the Hub tree API, which reports each LFS file's sha256 as its oid — so this
+    closes the loop between parity/onnx_parity.json and the published bytes without
+    downloading ~900 MB. Catches a rebuild being uploaded without re-measuring, which
+    would otherwise leave the fidelity table describing files that no longer exist.
+    """
+    from huggingface_hub import HfApi
+
+    f = PARITY / "onnx_parity.json"
+    if not f.is_file():
+        return [f"MISSING {f.name} — run scripts/measure_onnx_parity.py --write"]
+    builds = json.loads(f.read_text()).get("builds", {})
+    expected = {b["file"]: b.get("sha256") for b in builds.values()}
+    if not expected:
+        return [f"{f.name} has no builds to check"]
+    if any(v is None for v in expected.values()):
+        return [f"{f.name} predates sha256 recording — re-run "
+                f"scripts/measure_onnx_parity.py --write"]
+
+    published = {}
+    for entry in HfApi().list_repo_tree(ONNX_MODEL_ID, recursive=True):
+        lfs = getattr(entry, "lfs", None)
+        if lfs is not None:                      # non-LFS files have no sha256 here
+            published[entry.path] = lfs.sha256
+
+    fails = []
+    for name, want in expected.items():
+        got = published.get(name)
+        if got is None:
+            fails.append(f"{ONNX_MODEL_ID}: {name} not published as an LFS file "
+                         f"(published LFS files: {sorted(published)})")
+            continue
+        ok = got == want
+        print(f"  ONNX repo: {name:20s} {'OK' if ok else 'HASH MISMATCH'}  {got[:16]}")
+        if not ok:
+            fails.append(f"{ONNX_MODEL_ID}: {name} published sha256 {got[:16]}… does not "
+                         f"match the measured {want[:16]}… in onnx_parity.json — the "
+                         f"published file was rebuilt without re-measuring")
+    return fails
+
+
 def check_hf() -> list:
     from huggingface_hub import hf_hub_download
     cfg = json.loads(Path(hf_hub_download(
@@ -280,6 +374,8 @@ def main() -> int:
     args = ap.parse_args()
 
     fails = []
+    print("release version:")
+    fails += check_version()
     print("results match the model card:")
     fails += check_results()
     print("checksums:")
@@ -291,6 +387,8 @@ def main() -> int:
     if args.check_hf:
         print("published HF config:")
         fails += check_hf()
+        print("published ONNX binaries match the committed evidence:")
+        fails += check_onnx_published()
     if args.check_model:
         print("published model vs committed reference vectors:")
         fails += check_torch_reference()

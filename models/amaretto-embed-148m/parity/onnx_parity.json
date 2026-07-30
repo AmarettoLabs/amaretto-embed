@@ -10,7 +10,7 @@
         "ai.onnx": 18
       },
       "padded_batch_worst": 1.0,
-      "peak_rss_mb": 2127,
+      "peak_rss_mb": 2124,
       "per_length": [
         {
           "cos": 1.0,
@@ -38,7 +38,9 @@
         }
       ],
       "portable": true,
-      "rss_after_load_mb": 921,
+      "rss_after_load_mb": 911,
+      "sha256": "d24e7d4e84cf93c89e7677292e2fe1f81e76623b00df02752623a638fab84d29",
+      "size_bytes": 611963044,
       "size_mb": 612
     },
     "int8": {
@@ -82,6 +84,8 @@
       ],
       "portable": false,
       "rss_after_load_mb": 1253,
+      "sha256": "8bf1cc9663913c7fc7c3d3787fc42869d5a120ebeef297c3e663f4bf5a5221ef",
+      "size_bytes": 296801525,
       "size_mb": 297
     }
   },
