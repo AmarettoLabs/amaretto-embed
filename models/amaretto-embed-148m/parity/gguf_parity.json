@@ -1,0 +1,102 @@
+{
+  "encode": {
+    "normalize": "l2",
+    "pooling": "mean"
+  },
+  "llama_cpp_version": "b9941-8-g049326a0",
+  "measured": "2026-07-29",
+  "metric": "cosine(torch safetensors embedding, GGUF embedding)",
+  "quants": {
+    "Q5_K_M": {
+      "mean": 0.995945,
+      "per_length": [
+        {
+          "cos": 0.997047,
+          "tokens": 15
+        },
+        {
+          "cos": 0.996799,
+          "tokens": 29
+        },
+        {
+          "cos": 0.995569,
+          "tokens": 88
+        },
+        {
+          "cos": 0.994363,
+          "tokens": 199
+        }
+      ]
+    },
+    "Q6_K": {
+      "mean": 0.998706,
+      "per_length": [
+        {
+          "cos": 0.999023,
+          "tokens": 15
+        },
+        {
+          "cos": 0.998997,
+          "tokens": 29
+        },
+        {
+          "cos": 0.998681,
+          "tokens": 88
+        },
+        {
+          "cos": 0.998122,
+          "tokens": 199
+        }
+      ]
+    },
+    "Q8_0": {
+      "mean": 0.999675,
+      "per_length": [
+        {
+          "cos": 0.999742,
+          "tokens": 15
+        },
+        {
+          "cos": 0.999757,
+          "tokens": 29
+        },
+        {
+          "cos": 0.999678,
+          "tokens": 88
+        },
+        {
+          "cos": 0.999525,
+          "tokens": 199
+        }
+      ]
+    },
+    "f16": {
+      "mean": 0.999998,
+      "per_length": [
+        {
+          "cos": 0.999998,
+          "tokens": 15
+        },
+        {
+          "cos": 0.999998,
+          "tokens": 29
+        },
+        {
+          "cos": 0.999998,
+          "tokens": 88
+        },
+        {
+          "cos": 0.999998,
+          "tokens": 199
+        }
+      ]
+    }
+  },
+  "token_lengths": [
+    15,
+    29,
+    88,
+    199
+  ],
+  "torch_model": "AmarettoLabs/amaretto-embed-148m"
+}

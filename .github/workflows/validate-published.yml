@@ -1,9 +1,12 @@
 name: validate-published
 
-# The published-config check (--check-hf) hits the Hugging Face Hub, so it is kept
-# OFF the per-push gate (network flake shouldn't block commits). It runs weekly and
-# on demand — a pre-release safety net that makes a config regression (e.g. the
-# sliding_window value) structurally impossible to re-ship unnoticed.
+# Online checks against the PUBLISHED artifacts. Kept OFF the per-push gate (they
+# download the model, so network flake shouldn't block commits). Runs weekly and on
+# demand — a pre-release safety net that makes two regression classes structurally
+# catchable:
+#   --check-hf     the published config invariants (e.g. the sliding_window value)
+#   --check-model  the published model still reproduces the committed reference
+#                  vectors (catches silent weight or tokenizer changes)
 on:
   schedule:
     - cron: "0 6 * * 1"   # Mondays 06:00 UTC
@@ -17,6 +20,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install --quiet huggingface_hub
-      - name: Assert the published config invariants (sliding_window, vocab_size, …)
-        run: python scripts/validate_release.py --check-hf
+      - name: Install deps (CPU-only torch keeps the runner lean)
+        run: |
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet sentence-transformers huggingface_hub numpy
+      - name: Assert published config + reference-vector parity
+        run: python scripts/validate_release.py --check-hf --check-model

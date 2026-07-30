@@ -94,3 +94,19 @@ Controlled A/B, mteb 2.18.3, both models same config. Raw result JSONs in `resul
 
 Classification (~98%) is at the vocabulary-slicing ceiling — the *untrained* slice already floors there;
 long-form retrieval (~96%) is the softest axis. Retrieval and STS are the clean drop-in story.
+
+## GGUF fidelity (torch-anchored)
+
+The [GGUF builds](https://huggingface.co/AmarettoLabs/amaretto-embed-148m-GGUF) are verified against the
+**torch model**, not against the f16 GGUF — otherwise a subtly wrong conversion would have every quant
+faithfully agreeing with a wrong reference. cos(torch safetensors, GGUF):
+
+| quant | mean cos vs torch |
+|---|---|
+| f16 | **1.0000** |
+| Q8_0 | 0.9997 |
+| Q6_K | 0.9987 |
+| Q5_K_M | 0.9959 |
+
+The f16 build reproduces the torch model exactly, so the anchor is verified. Per-length numbers, the
+prompt set, the reference vectors, and how CI enforces this: [`parity/`](parity/).

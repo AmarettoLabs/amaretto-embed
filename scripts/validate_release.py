@@ -37,6 +37,13 @@ CHECKSUM_FILES = {
     "tokenizer_config.json", "2_Dense/model.safetensors", "3_Dense/model.safetensors",
 }
 
+# GGUF fidelity, ANCHORED AT TORCH (see scripts/measure_gguf_parity.py). Floors sit
+# just under the measured values: a rebuild that degrades a quant fails the gate.
+PARITY = ROOT / "models" / "amaretto-embed-148m" / "parity"
+MIN_FIDELITY = {"f16": 0.9999, "Q8_0": 0.999, "Q6_K": 0.998, "Q5_K_M": 0.995}
+# how closely the published model must still reproduce the committed reference vectors
+REFERENCE_MIN_COS = 0.9999
+
 
 def mean_main_score(path: Path, split_filter=None) -> float:
     d = json.loads(path.read_text())
@@ -90,6 +97,61 @@ def check_checksums() -> list:
     return fails
 
 
+def check_parity() -> list:
+    """Layer 1 (offline): the committed torch-anchored fidelity meets its floors."""
+    f = PARITY / "gguf_parity.json"
+    if not f.is_file():
+        return [f"MISSING {f.name} — run scripts/measure_gguf_parity.py --write"]
+    d = json.loads(f.read_text())
+    fails = []
+    quants = d.get("quants", {})
+    if not quants:
+        return [f"{f.name} has no quant measurements"]
+    for q, floor in MIN_FIDELITY.items():
+        if q not in quants:
+            print(f"  parity: {q:8s} not measured — skipping")
+            continue
+        mean = quants[q]["mean"]
+        ok = mean >= floor
+        print(f"  parity: {q:8s} cos(torch, gguf) mean {mean:.4f}  "
+              f"(floor {floor})  {'OK' if ok else 'BELOW FLOOR'}")
+        if not ok:
+            fails.append(f"{q} torch-anchored fidelity {mean:.4f} < floor {floor}")
+    return fails
+
+
+def check_torch_reference() -> list:
+    """Layer 2 (online): the PUBLISHED model still reproduces the committed vectors.
+
+    Catches silent changes to the published weights or tokenizer — e.g. a tokenizer
+    that stops adding <bos>/<eos> would shift every embedding and fail here.
+    """
+    import numpy as np
+    from sentence_transformers import SentenceTransformer
+
+    ref_f = PARITY / "torch_reference.json"
+    prompts_f = PARITY / "prompts.txt"
+    if not ref_f.is_file() or not prompts_f.is_file():
+        return ["MISSING parity/torch_reference.json or parity/prompts.txt"]
+    ref = json.loads(ref_f.read_text())
+    prompts = [l for l in prompts_f.read_text().splitlines() if l.strip()]
+
+    model = SentenceTransformer(ref["model"])
+    got = model.encode(prompts, normalize_embeddings=True)
+    fails = []
+    for i, (want, have) in enumerate(zip(ref["embeddings"], got)):
+        a = np.asarray(want, dtype=np.float64); a /= np.linalg.norm(a)
+        b = np.asarray(have, dtype=np.float64); b /= np.linalg.norm(b)
+        c = float(a @ b)
+        ok = c >= REFERENCE_MIN_COS
+        print(f"  reference: prompt {i} ({ref['token_lengths'][i]:>3} tok) "
+              f"cos {c:.6f}  {'OK' if ok else 'DRIFTED'}")
+        if not ok:
+            fails.append(f"published model drifted from reference on prompt {i}: "
+                         f"cos {c:.6f} < {REFERENCE_MIN_COS}")
+    return fails
+
+
 def check_hf() -> list:
     from huggingface_hub import hf_hub_download
     cfg = json.loads(Path(hf_hub_download(
@@ -112,6 +174,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check-hf", action="store_true",
                     help="also assert the published config.json invariants (needs network)")
+    ap.add_argument("--check-model", action="store_true",
+                    help="also re-encode the prompt set with the PUBLISHED model and assert "
+                         "it still matches the committed reference vectors "
+                         "(needs network + sentence-transformers)")
     args = ap.parse_args()
 
     fails = []
@@ -119,9 +185,14 @@ def main() -> int:
     fails += check_results()
     print("checksums:")
     fails += check_checksums()
+    print("GGUF fidelity (torch-anchored):")
+    fails += check_parity()
     if args.check_hf:
         print("published HF config:")
         fails += check_hf()
+    if args.check_model:
+        print("published model vs committed reference vectors:")
+        fails += check_torch_reference()
 
     if fails:
         print("\nFAILED:")
