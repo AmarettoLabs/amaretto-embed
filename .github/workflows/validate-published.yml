@@ -1,0 +1,22 @@
+name: validate-published
+
+# The published-config check (--check-hf) hits the Hugging Face Hub, so it is kept
+# OFF the per-push gate (network flake shouldn't block commits). It runs weekly and
+# on demand — a pre-release safety net that makes a config regression (e.g. the
+# sliding_window value) structurally impossible to re-ship unnoticed.
+on:
+  schedule:
+    - cron: "0 6 * * 1"   # Mondays 06:00 UTC
+  workflow_dispatch:
+
+jobs:
+  check-published:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet huggingface_hub
+      - name: Assert the published config invariants (sliding_window, vocab_size, …)
+        run: python scripts/validate_release.py --check-hf
