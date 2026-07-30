@@ -1,0 +1,104 @@
+{
+  "builds": {
+    "fp32": {
+      "domains": {
+        "ai.onnx": 7364
+      },
+      "file": "model.onnx",
+      "mean": 1.0,
+      "opset": {
+        "ai.onnx": 18
+      },
+      "padded_batch_worst": 1.0,
+      "peak_rss_mb": 2127,
+      "per_length": [
+        {
+          "cos": 1.0,
+          "tokens": 15
+        },
+        {
+          "cos": 1.0,
+          "tokens": 29
+        },
+        {
+          "cos": 1.0,
+          "tokens": 45
+        },
+        {
+          "cos": 1.0,
+          "tokens": 135
+        },
+        {
+          "cos": 1.0,
+          "tokens": 978
+        },
+        {
+          "cos": 1.0,
+          "tokens": 1822
+        }
+      ],
+      "portable": true,
+      "rss_after_load_mb": 921,
+      "size_mb": 612
+    },
+    "int8": {
+      "domains": {
+        "ai.onnx": 7194,
+        "com.microsoft": 170
+      },
+      "file": "model_int8.onnx",
+      "mean": 0.999686,
+      "opset": {
+        "ai.onnx": 18,
+        "com.microsoft": 1
+      },
+      "padded_batch_worst": 1.0,
+      "peak_rss_mb": 1876,
+      "per_length": [
+        {
+          "cos": 0.999891,
+          "tokens": 15
+        },
+        {
+          "cos": 0.999854,
+          "tokens": 29
+        },
+        {
+          "cos": 0.999815,
+          "tokens": 45
+        },
+        {
+          "cos": 0.999777,
+          "tokens": 135
+        },
+        {
+          "cos": 0.999453,
+          "tokens": 978
+        },
+        {
+          "cos": 0.999324,
+          "tokens": 1822
+        }
+      ],
+      "portable": false,
+      "rss_after_load_mb": 1253,
+      "size_mb": 297
+    }
+  },
+  "encode": {
+    "normalize": "in-graph l2",
+    "pooling": "in-graph mean"
+  },
+  "measured": "2026-07-29",
+  "metric": "cosine(torch safetensors embedding, ONNX sentence_embedding)",
+  "onnxruntime_version": "1.28.0",
+  "reference": "parity/torch_reference.json",
+  "token_lengths": [
+    15,
+    29,
+    45,
+    135,
+    978,
+    1822
+  ]
+}

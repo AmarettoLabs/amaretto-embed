@@ -53,6 +53,14 @@ MIN_FIDELITY = {"f16": 0.9999, "Q8_0": 0.998, "Q6_K": 0.995, "Q5_K_M": 0.988}
 # how closely the published model must still reproduce the committed reference vectors
 REFERENCE_MIN_COS = 0.9999
 
+# ONNX fidelity, same torch anchor and same worst-length rule (see
+# scripts/measure_onnx_parity.py). fp32 is a pure format conversion so it must stay
+# exact; int8 is WEIGHT-ONLY, which is why its floor can sit this high — quantizing
+# activations on this architecture collapses to ~0.4-0.88 (see quantize_onnx.py).
+MIN_ONNX_FIDELITY = {"fp32": 0.9999, "int8": 0.999}
+# a padded batch must not change a row's embedding — catches a mishandled attention mask
+MIN_PADDED_BATCH = 0.999
+
 
 def mean_main_score(path: Path, split_filter=None) -> float:
     d = json.loads(path.read_text())
@@ -151,6 +159,57 @@ def check_parity() -> list:
     return fails
 
 
+def check_onnx_parity() -> list:
+    """Layer 1 (offline): the committed ONNX fidelity meets its floors.
+
+    Same evidence-staleness guards as check_parity(): if prompts.txt changes without
+    re-measuring, old numbers would otherwise keep passing.
+    """
+    f = PARITY / "onnx_parity.json"
+    if not f.is_file():
+        return [f"MISSING {f.name} — run scripts/measure_onnx_parity.py --write"]
+    d = json.loads(f.read_text())
+    builds = d.get("builds", {})
+    if not builds:
+        return [f"{f.name} has no build measurements"]
+
+    fails = []
+    prompts_f = PARITY / "prompts.txt"
+    ref_f = PARITY / "torch_reference.json"
+    if prompts_f.is_file():
+        n_prompts = len([l for l in prompts_f.read_text().splitlines() if l.strip()])
+        if len(d.get("token_lengths", [])) != n_prompts:
+            fails.append(f"onnx_parity.json covers {len(d.get('token_lengths', []))} "
+                         f"prompts but prompts.txt has {n_prompts} — re-run "
+                         f"scripts/measure_onnx_parity.py --write")
+    if ref_f.is_file():
+        ref_lens = json.loads(ref_f.read_text()).get("token_lengths")
+        if ref_lens is not None and ref_lens != d.get("token_lengths"):
+            fails.append("token_lengths disagree between onnx_parity.json and "
+                         "torch_reference.json — measured on different prompt sets")
+
+    for label, floor in MIN_ONNX_FIDELITY.items():
+        if label not in builds:
+            print(f"  onnx: {label:6s} not measured — skipping")
+            continue
+        b = builds[label]
+        worst = min(b["per_length"], key=lambda e: e["cos"])
+        ok = worst["cos"] >= floor
+        print(f"  onnx: {label:6s} worst {worst['cos']:.6f} @ {worst['tokens']:>4} tok  "
+              f"(floor {floor}, {b['size_mb']} MB, "
+              f"{'portable' if b.get('portable') else 'onnxruntime-only'})  "
+              f"{'OK' if ok else 'BELOW FLOOR'}")
+        if not ok:
+            fails.append(f"ONNX {label} fidelity {worst['cos']:.6f} at "
+                         f"{worst['tokens']} tokens < floor {floor}")
+        pad = b.get("padded_batch_worst")
+        if pad is not None and pad < MIN_PADDED_BATCH:
+            fails.append(f"ONNX {label}: padding changes the result "
+                         f"(worst {pad:.6f} < {MIN_PADDED_BATCH}) — attention mask "
+                         f"is not being honoured")
+    return fails
+
+
 def check_torch_reference() -> list:
     """Layer 2 (online): the PUBLISHED model still reproduces the committed vectors.
 
@@ -227,6 +286,8 @@ def main() -> int:
     fails += check_checksums()
     print("GGUF fidelity (torch-anchored):")
     fails += check_parity()
+    print("ONNX fidelity (torch-anchored):")
+    fails += check_onnx_parity()
     if args.check_hf:
         print("published HF config:")
         fails += check_hf()

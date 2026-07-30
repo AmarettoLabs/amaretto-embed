@@ -119,3 +119,48 @@ quantization — consistent with error compounding through the attention layers 
 table's precision. For long documents prefer **Q6_K or higher**.
 
 Full per-length numbers, the prompt set, the reference vectors, and how CI enforces this: [`parity/`](parity/).
+
+## ONNX (torch-anchored)
+
+The [ONNX builds](https://huggingface.co/AmarettoLabs/amaretto-embed-148m-ONNX) are **self-contained
+end-to-end graphs**: token ids in, final embedding out, with mean pooling, both Dense heads, and L2
+normalization inside the graph. `onnxruntime` + `tokenizers` is the entire runtime dependency — no
+sentence-transformers, no optimum, no transformers.
+
+```bash
+# 1. export the end-to-end fp32 graph (needs the sentence-transformers model locally)
+python scripts/export_onnx.py --model artifacts/amaretto_v2 --out artifacts/onnx/e2e
+
+# 2. quantize (weight-only is the one that works — see the script for why)
+python scripts/quantize_onnx.py --mode weight-only \
+    --fp32 artifacts/onnx/e2e/model.onnx --out artifacts/onnx/e2e/model_int8.onnx
+
+# 3. verify against the committed torch reference, in a torch-free process
+python scripts/measure_onnx_parity.py \
+    --build fp32=artifacts/onnx/e2e/model.onnx \
+    --build int8=artifacts/onnx/e2e/model_int8.onnx \
+    --tokenizer artifacts/onnx/e2e --write
+```
+
+| build | size | cos vs torch (15 → 1822 tok) | ops | peak RSS @1822 tok |
+|---|---|---|---|---|
+| `model.onnx` | 612 MB | **1.000000 → 1.000000** | standard `ai.onnx` | ≈2,130 MB |
+| `model_int8.onnx` | 297 MB | 0.999891 → 0.999324 | `com.microsoft` (`MatMulNBits`) | ≈1,880 MB |
+
+Two findings worth carrying to other Gemma3-derived encoders:
+
+1. **The backbone cannot be traced by the TorchScript ONNX exporter.** transformers builds attention
+   masks through `functorch.vmap`, which fails with `RuntimeError: unordered_map::at`; both the "recent"
+   and "older" mask implementations use vmap, so there is no fallback to switch to. `export_onnx.py`
+   therefore lets optimum export the backbone (its patchers replace mask construction) and appends the
+   pooling and Dense head as plain ONNX nodes rather than re-tracing anything.
+2. **Quantize weights, never activations.** EmbeddingGemma carries large activation outliers — the same
+   reason Google notes fp16 activations are unusable for it. Weight-only 8-bit holds ≥0.9993, while every
+   activation-quantizing recipe tested collapsed at 1822 tokens: dynamic per-tensor 0.880, dynamic
+   per-channel 0.862, static calibrated 0.473 (s8s8) and 0.406 (u8s8). Dynamic quantization additionally
+   makes results depend on batch composition. All measured variants are recorded in
+   `scripts/quantize_onnx.py`.
+
+`model_int8.onnx` can also be **slower per query** than fp32, because `MatMulNBits` dequantizes weights
+on the fly instead of running integer kernels. Choose it for download size and idle footprint, not for
+latency.

@@ -1,8 +1,9 @@
-# GGUF parity — evidence
+# Conversion parity — evidence
 
-The GGUF builds are validated **against the torch (safetensors) model**, not against the f16 GGUF.
+The GGUF and ONNX builds are validated **against the torch (safetensors) model** — not against each
+other, and not against the f16 GGUF.
 
-Comparing quantized builds to the f16 GGUF only proves the copies agree with *each other*. If the
+Comparing converted builds only among themselves proves the copies agree with *each other*. If the
 conversion itself were subtly wrong, every quant would faithfully agree with a wrong reference — so
 the chain has to be anchored at the source of truth.
 
@@ -13,6 +14,10 @@ the chain has to be anchored at the source of truth.
 | `prompts.txt` | the fixed prompt set — 6 texts spanning **15 to 1822 tokens**, with the model's task prefixes |
 | `torch_reference.json` | embeddings of that set from the **published** safetensors model |
 | `gguf_parity.json` | cos(torch, GGUF) per quant, per length |
+| `onnx_parity.json` | cos(torch, ONNX) per build, per length, plus peak RSS |
+
+Both formats reuse the same prompt set and the same `torch_reference.json` anchor, so their numbers are
+directly comparable.
 
 The prompt set deliberately spans nearly the full 2048-token context, because **fidelity is
 length-dependent** (see below) — a set of only short texts would report optimistic numbers for the
@@ -73,3 +78,42 @@ Three layers, by cost:
    so the long prompts are not truncated.)
 
 Then commit the regenerated evidence — layer 1 will hold the new numbers to their floors.
+
+## ONNX
+
+| tokens | `model.onnx` (fp32) | `model_int8.onnx` (weight-only) |
+|---|---|---|
+| 15 | 1.000000 | 0.999891 |
+| 29 | 1.000000 | 0.999854 |
+| 45 | 1.000000 | 0.999815 |
+| 135 | 1.000000 | 0.999777 |
+| 978 | 1.000000 | 0.999453 |
+| 1822 | 1.000000 | 0.999324 |
+| **mean** | **1.000000** | **0.999686** |
+
+The fp32 build is a pure format conversion and reproduces the torch model **exactly at every length**.
+The int8 build is **weight-only** — activations stay float32 — which is why it holds ≥0.9993 where
+activation quantization does not (see `scripts/quantize_onnx.py` for the measured alternatives, which
+land between 0.88 and 0.41).
+
+Measurement differs from the GGUF path in two deliberate ways:
+
+* **No torch is imported.** `scripts/measure_onnx_parity.py` uses only `onnxruntime`, `tokenizers`, and
+  `numpy`, because that is the environment these builds exist for. The anchor is the already-committed
+  `torch_reference.json`, so no torch is needed to compare against it. It also asserts that
+  tokenizers-only tokenization reproduces the canonical token counts — which is what catches an
+  embedded truncation limit or a missing `<eos>` post-processor.
+* **Each build is measured in its own process.** `ru_maxrss` is a process-wide high-water mark, so
+  measuring two builds in one process makes the second inherit the first's peak. The script forks per
+  build, and does the graph-metadata parse in the parent, so `peak_rss_mb` reflects what a consumer
+  actually pays.
+
+```bash
+python scripts/measure_onnx_parity.py \
+    --build fp32=<dir>/model.onnx --build int8=<dir>/model_int8.onnx \
+    --tokenizer <dir> --write
+```
+
+**Peak memory is not file size.** At 1822 tokens the fp32 build peaks near 2,130 MB and the int8 build
+near 1,880 MB — only ~12% apart, because peak is dominated by float32 *activations*, which quantizing
+weights does not touch. Capping sequence length is a much stronger lever than quantization.

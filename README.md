@@ -21,6 +21,14 @@ languages (+ code), then distills the teacher's own outputs back into the smalle
 |---|---|---|---|---|
 | **amaretto-embed-148m** | `google/embeddinggemma-300m` | ~148M (≈49%) | EN ES PT FR DE IT NL PL + code | [🤗 AmarettoLabs/amaretto-embed-148m](https://huggingface.co/AmarettoLabs/amaretto-embed-148m) |
 
+Deployment formats, each verified against the PyTorch model's own embeddings:
+
+| format | for | sizes | fidelity vs PyTorch |
+|---|---|---|---|
+| [safetensors](https://huggingface.co/AmarettoLabs/amaretto-embed-148m) | PyTorch / sentence-transformers | 592 MB | — (the reference) |
+| [GGUF](https://huggingface.co/AmarettoLabs/amaretto-embed-148m-GGUF) | `llama.cpp`, edge / Jetson | 113–293 MB | f16 exact; Q8_0 0.9991; Q6_K 0.9960 |
+| [ONNX](https://huggingface.co/AmarettoLabs/amaretto-embed-148m-ONNX) | `onnxruntime`, CPU serving | 297–612 MB | fp32 exact; int8 0.9993 |
+
 ### amaretto-embed-148m — benchmark (as % of EmbeddingGemma)
 
 Controlled A/B, [MTEB](https://github.com/embeddings-benchmark/mteb) 2.18.3, both models same config.
@@ -92,11 +100,17 @@ scripts/                          # the pipeline (base-agnostic core + Gemma-spe
   train_distill.py                #   recovery training (Matryoshka MSE distillation)
   eval_mteb.py                    #   MTEB runner (controlled A/B)
   compare_mteb.py                 #   student-vs-teacher % comparison
+  export_onnx.py                  #   self-contained end-to-end ONNX graph
+  quantize_onnx.py                #   ONNX quantization (weight-only / static)
+  measure_onnx_parity.py          #   ONNX fidelity vs torch, in a torch-free process
+  measure_gguf_parity.py          #   GGUF fidelity vs torch
+  validate_release.py             #   release gate (runs in CI on every push)
 models/
   amaretto-embed-148m/
     RECIPE.md                     # exact config for this model
     checksums.sha256              # SHA-256 of the Hub model files
     results/                      # raw MTEB result JSONs (teacher + student)
+    parity/                       # conversion fidelity evidence (GGUF + ONNX)
 ```
 
 Future models from other bases will add a `models/<name>/` entry and any
