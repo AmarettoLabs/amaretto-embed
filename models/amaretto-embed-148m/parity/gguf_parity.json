@@ -8,86 +8,118 @@
   "metric": "cosine(torch safetensors embedding, GGUF embedding)",
   "quants": {
     "Q5_K_M": {
-      "mean": 0.995945,
+      "mean": 0.994404,
       "per_length": [
         {
-          "cos": 0.997047,
+          "cos": 0.996922,
           "tokens": 15
         },
         {
-          "cos": 0.996799,
+          "cos": 0.99664,
           "tokens": 29
         },
         {
-          "cos": 0.995569,
-          "tokens": 88
+          "cos": 0.996158,
+          "tokens": 45
         },
         {
-          "cos": 0.994363,
-          "tokens": 199
+          "cos": 0.995006,
+          "tokens": 135
+        },
+        {
+          "cos": 0.991521,
+          "tokens": 978
+        },
+        {
+          "cos": 0.99018,
+          "tokens": 1822
         }
       ]
     },
     "Q6_K": {
-      "mean": 0.998706,
+      "mean": 0.997949,
       "per_length": [
         {
-          "cos": 0.999023,
+          "cos": 0.998998,
           "tokens": 15
         },
         {
-          "cos": 0.998997,
+          "cos": 0.998918,
           "tokens": 29
         },
         {
-          "cos": 0.998681,
-          "tokens": 88
+          "cos": 0.998525,
+          "tokens": 45
         },
         {
-          "cos": 0.998122,
-          "tokens": 199
+          "cos": 0.998238,
+          "tokens": 135
+        },
+        {
+          "cos": 0.997046,
+          "tokens": 978
+        },
+        {
+          "cos": 0.99597,
+          "tokens": 1822
         }
       ]
     },
     "Q8_0": {
-      "mean": 0.999675,
+      "mean": 0.999515,
       "per_length": [
         {
-          "cos": 0.999742,
+          "cos": 0.999758,
           "tokens": 15
         },
         {
-          "cos": 0.999757,
+          "cos": 0.999761,
           "tokens": 29
         },
         {
-          "cos": 0.999678,
-          "tokens": 88
+          "cos": 0.999622,
+          "tokens": 45
         },
         {
-          "cos": 0.999525,
-          "tokens": 199
+          "cos": 0.999598,
+          "tokens": 135
+        },
+        {
+          "cos": 0.999262,
+          "tokens": 978
+        },
+        {
+          "cos": 0.999088,
+          "tokens": 1822
         }
       ]
     },
     "f16": {
-      "mean": 0.999998,
+      "mean": 0.999997,
       "per_length": [
         {
           "cos": 0.999998,
           "tokens": 15
         },
         {
-          "cos": 0.999998,
+          "cos": 0.999997,
           "tokens": 29
         },
         {
-          "cos": 0.999998,
-          "tokens": 88
+          "cos": 0.999996,
+          "tokens": 45
+        },
+        {
+          "cos": 0.999996,
+          "tokens": 135
+        },
+        {
+          "cos": 0.999997,
+          "tokens": 978
         },
         {
           "cos": 0.999998,
-          "tokens": 199
+          "tokens": 1822
         }
       ]
     }
@@ -95,8 +127,10 @@
   "token_lengths": [
     15,
     29,
-    88,
-    199
+    45,
+    135,
+    978,
+    1822
   ],
   "torch_model": "AmarettoLabs/amaretto-embed-148m"
 }

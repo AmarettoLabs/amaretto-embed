@@ -5,11 +5,16 @@ Offline checks (committed files only — deterministic, no downloads):
   * every MTEB result JSON parses, and the teacher->student ratios it yields match
     the numbers claimed in the model card (within tolerance).
   * checksums.sha256 is well-formed and covers the expected model-defining files.
+  * the committed torch-anchored GGUF fidelity meets its floors, and the two parity
+    evidence files agree with each other and with the committed prompt set.
 
-Optional online check (--check-hf, needs network):
-  * the published config.json satisfies the invariants that define a correct build:
-    sliding_window == 512 (effective 257, matching the teacher), vocab_size == 60498,
-    24 layers, bidirectional attention.
+Online checks, opt-in (each needs network):
+  * --check-hf     the published config.json satisfies the invariants that define a
+                   correct build: sliding_window == 512 (an effective window of 257,
+                   matching the teacher), vocab_size == 60498, 24 layers,
+                   bidirectional attention.
+  * --check-model  the published model still reproduces the committed reference
+                   vectors (also needs sentence-transformers).
 
 Exits non-zero on any failure so a workflow can gate on it.
 """
@@ -19,8 +24,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RESULTS = ROOT / "models" / "amaretto-embed-148m" / "results"
-CHECKSUMS = ROOT / "models" / "amaretto-embed-148m" / "checksums.sha256"
+MODEL_ID = "AmarettoLabs/amaretto-embed-148m"
+MODEL_DIR = ROOT / "models" / "amaretto-embed-148m"
+RESULTS = MODEL_DIR / "results"
+CHECKSUMS = MODEL_DIR / "checksums.sha256"
 
 # Card claims: task -> (expected % of teacher, split filter). Tolerance 0.5 pp.
 EXPECTED = {
@@ -37,10 +44,12 @@ CHECKSUM_FILES = {
     "tokenizer_config.json", "2_Dense/model.safetensors", "3_Dense/model.safetensors",
 }
 
-# GGUF fidelity, ANCHORED AT TORCH (see scripts/measure_gguf_parity.py). Floors sit
-# just under the measured values: a rebuild that degrades a quant fails the gate.
-PARITY = ROOT / "models" / "amaretto-embed-148m" / "parity"
-MIN_FIDELITY = {"f16": 0.9999, "Q8_0": 0.999, "Q6_K": 0.998, "Q5_K_M": 0.995}
+# GGUF fidelity, ANCHORED AT TORCH (see scripts/measure_gguf_parity.py). Fidelity
+# declines with sequence length, so the floors are applied to the WORST length in the
+# set (the long-context end) rather than the mean — that is the binding constraint and
+# the regime a mean would hide. Floors sit just under the measured values.
+PARITY = MODEL_DIR / "parity"
+MIN_FIDELITY = {"f16": 0.9999, "Q8_0": 0.998, "Q6_K": 0.995, "Q5_K_M": 0.988}
 # how closely the published model must still reproduce the committed reference vectors
 REFERENCE_MIN_COS = 0.9999
 
@@ -107,16 +116,38 @@ def check_parity() -> list:
     quants = d.get("quants", {})
     if not quants:
         return [f"{f.name} has no quant measurements"]
+
+    # The evidence must describe the CURRENT prompt set. Without this, editing
+    # prompts.txt (or extending it) would leave stale measurements silently passing.
+    prompts_f = PARITY / "prompts.txt"
+    ref_f = PARITY / "torch_reference.json"
+    if prompts_f.is_file():
+        n_prompts = len([l for l in prompts_f.read_text().splitlines() if l.strip()])
+        if len(d.get("token_lengths", [])) != n_prompts:
+            fails.append(f"gguf_parity.json covers {len(d.get('token_lengths', []))} "
+                         f"prompts but prompts.txt has {n_prompts} — re-run "
+                         f"scripts/measure_gguf_parity.py --write")
+    if ref_f.is_file():
+        ref_lens = json.loads(ref_f.read_text()).get("token_lengths")
+        if ref_lens is not None and ref_lens != d.get("token_lengths"):
+            fails.append("token_lengths disagree between gguf_parity.json and "
+                         "torch_reference.json — the two were measured on different "
+                         "prompt sets")
+    print(f"  parity: evidence covers {len(d.get('token_lengths', []))} prompts, "
+          f"{min(d.get('token_lengths', [0]))}-{max(d.get('token_lengths', [0]))} tokens")
     for q, floor in MIN_FIDELITY.items():
         if q not in quants:
             print(f"  parity: {q:8s} not measured — skipping")
             continue
-        mean = quants[q]["mean"]
-        ok = mean >= floor
-        print(f"  parity: {q:8s} cos(torch, gguf) mean {mean:.4f}  "
-              f"(floor {floor})  {'OK' if ok else 'BELOW FLOOR'}")
+        per = quants[q]["per_length"]
+        worst = min(per, key=lambda e: e["cos"])
+        ok = worst["cos"] >= floor
+        print(f"  parity: {q:8s} worst {worst['cos']:.4f} @ {worst['tokens']:>4} tok  "
+              f"(mean {quants[q]['mean']:.4f}, floor {floor})  "
+              f"{'OK' if ok else 'BELOW FLOOR'}")
         if not ok:
-            fails.append(f"{q} torch-anchored fidelity {mean:.4f} < floor {floor}")
+            fails.append(f"{q} torch-anchored fidelity {worst['cos']:.4f} at "
+                         f"{worst['tokens']} tokens < floor {floor}")
     return fails
 
 
@@ -136,9 +167,18 @@ def check_torch_reference() -> list:
     ref = json.loads(ref_f.read_text())
     prompts = [l for l in prompts_f.read_text().splitlines() if l.strip()]
 
+    fails = []
+    # zip() would silently truncate to the shorter list, under-checking without failing.
+    if len(ref["embeddings"]) != len(prompts):
+        return [f"torch_reference.json has {len(ref['embeddings'])} vectors but "
+                f"prompts.txt has {len(prompts)} prompts — re-run "
+                f"scripts/measure_gguf_parity.py --write"]
+    if ref.get("model") != MODEL_ID:
+        fails.append(f"torch_reference.json was generated for {ref.get('model')!r}, "
+                     f"but this gate validates {MODEL_ID!r}")
+
     model = SentenceTransformer(ref["model"])
     got = model.encode(prompts, normalize_embeddings=True)
-    fails = []
     for i, (want, have) in enumerate(zip(ref["embeddings"], got)):
         a = np.asarray(want, dtype=np.float64); a /= np.linalg.norm(a)
         b = np.asarray(have, dtype=np.float64); b /= np.linalg.norm(b)
@@ -155,7 +195,7 @@ def check_torch_reference() -> list:
 def check_hf() -> list:
     from huggingface_hub import hf_hub_download
     cfg = json.loads(Path(hf_hub_download(
-        "AmarettoLabs/amaretto-embed-148m", "config.json")).read_text())
+        MODEL_ID, "config.json")).read_text())
     checks = {
         "sliding_window == 512":        cfg.get("sliding_window") == 512,
         "vocab_size == 60498":          cfg.get("vocab_size") == 60498,

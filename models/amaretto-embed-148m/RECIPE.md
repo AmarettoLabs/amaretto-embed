@@ -103,12 +103,19 @@ The [GGUF builds](https://huggingface.co/AmarettoLabs/amaretto-embed-148m-GGUF) 
 **torch model**, not against the f16 GGUF — otherwise a subtly wrong conversion would have every quant
 faithfully agreeing with a wrong reference. cos(torch safetensors, GGUF):
 
-| quant | mean cos vs torch |
-|---|---|
-| f16 | **1.0000** |
-| Q8_0 | 0.9997 |
-| Q6_K | 0.9987 |
-| Q5_K_M | 0.9959 |
+Measured over a prompt set spanning **15 to 1822 tokens**, because fidelity is length-dependent:
 
-The f16 build reproduces the torch model exactly, so the anchor is verified. Per-length numbers, the
-prompt set, the reference vectors, and how CI enforces this: [`parity/`](parity/).
+| tokens | f16 | Q8_0 | Q6_K | Q5_K_M |
+|---|---|---|---|---|
+| 15 | 1.0000 | 0.9998 | 0.9990 | 0.9969 |
+| 135 | 1.0000 | 0.9996 | 0.9982 | 0.9950 |
+| 978 | 1.0000 | 0.9993 | 0.9970 | 0.9915 |
+| 1822 | 1.0000 | 0.9991 | 0.9960 | 0.9902 |
+| **mean (6 lengths)** | **1.0000** | **0.9995** | **0.9979** | **0.9944** |
+
+The f16 build reproduces the torch model **exactly at every length**, including near-full context, so the
+anchor is verified end to end. Fidelity declines with length and does so faster the more aggressive the
+quantization — consistent with error compounding through the attention layers rather than the embedding
+table's precision. For long documents prefer **Q6_K or higher**.
+
+Full per-length numbers, the prompt set, the reference vectors, and how CI enforces this: [`parity/`](parity/).

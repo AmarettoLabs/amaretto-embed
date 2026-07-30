@@ -15,10 +15,10 @@ Outputs two committed evidence files:
 llama.cpp usually lives on a different host than torch (e.g. an edge device), so the
 GGUF side can be supplied as pre-computed llama-embedding JSON:
 
-  # on the host with llama.cpp + the GGUF files:
+  # on the host with llama.cpp + the GGUF files (-c 2048 so long prompts aren't truncated):
   for M in f16 Q8_0 Q6_K Q5_K_M; do
     llama-embedding -m amaretto-embed-148m-$M.gguf -f prompts.txt \
-      --pooling mean --embd-normalize 2 --embd-output-format json > gguf_$M.json
+      --pooling mean --embd-normalize 2 -c 2048 --embd-output-format json > gguf_$M.json
   done
   # then copy gguf_*.json to this machine and:
   measure_gguf_parity.py --gguf-embeddings DIR
@@ -40,6 +40,7 @@ PARITY = ROOT / "models" / "amaretto-embed-148m" / "parity"
 PROMPTS = PARITY / "prompts.txt"
 QUANTS = ["f16", "Q8_0", "Q6_K", "Q5_K_M"]
 DEFAULT_MODEL = "AmarettoLabs/amaretto-embed-148m"
+CONTEXT = 2048          # the model's max sequence length; must cover the longest prompt
 
 
 def unit(v) -> np.ndarray:
@@ -89,6 +90,9 @@ def gguf_from_llama(gguf_dir: Path, llama_bin: Path, prompts_file: Path) -> dict
         res = subprocess.run(
             [str(llama_bin), "-m", str(model), "-f", str(prompts_file),
              "--pooling", "mean", "--embd-normalize", "2",
+             # -c must cover the longest prompt, or llama.cpp silently truncates it
+             # and the measurement quietly compares different inputs.
+             "-c", str(CONTEXT),
              "--embd-output-format", "json"],
             capture_output=True, text=True, check=True)
         out[q] = [unit(x["embedding"]) for x in json.loads(res.stdout)["data"]]
