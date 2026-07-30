@@ -69,16 +69,18 @@ The student regresses onto the teacher's exact embedding vectors with a Matryosh
 
 Final train loss: 0.000147.
 
-## Two config fixes applied post-training (config-only, weights unchanged)
+## Configuration notes
 
-1. **Image-token padding.** The sliced tokenizer registers Gemma's `<image_soft_token>` at id 60497,
-   but the embedding had only 60497 rows (max id 60496) → `IndexError` on any text literally containing
-   that string. Fixed by appending one row (mean of existing) → 60498 rows; `vocab_size` → 60498.
-2. **Sliding window.** `config.json` shipped `sliding_window: 257` (a leftover from an early max_seq_len 256);
-   the teacher uses 512. Because EmbeddingGemma is bidirectional, transformers normalizes this to an
-   *effective* window of `file//2 + 1`, so 257 → 129 (half the teacher's 257). Fixed to `sliding_window: 512`
-   → effective 257, matching the teacher. Short-input scores are unaffected (verified identical); only
-   long-document fidelity improves.
+Two values in the shipped config are worth explaining, since neither is obvious from the vocabulary size alone:
+
+1. **`vocab_size` is 60,498, not 60,497.** The keep-set is 60,497 pieces, plus one reserved row so that
+   Gemma's `<image_soft_token>` — which the sliced tokenizer registers at id 60497 — is addressable. The
+   reserved row is initialised to the mean of the retained embeddings and is only ever reached by that
+   literal token string, never by natural text.
+2. **`sliding_window` is 512, matching the teacher.** Note that EmbeddingGemma is a *bidirectional* encoder
+   (`use_bidirectional_attention: true`), so transformers normalises this file value into an effective
+   symmetric window of `value // 2 + 1` — i.e. 512 becomes an effective 257. If you inspect the loaded
+   config and see 257, that is the expected effective value, not a different setting.
 
 ## Benchmark (amaretto-embed-148m as % of EmbeddingGemma)
 

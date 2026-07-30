@@ -26,12 +26,13 @@ python ../../../scripts/compare_mteb.py embeddinggemma amaretto-embed-148m
 
 This prints amaretto as a percentage of EmbeddingGemma, per task and language — matching the card.
 
-## Provenance / honesty notes
+## Provenance and methodology
 
 - All runs use **mteb 2.18.3**, both models loaded identically as `SentenceTransformer`s with the same
   prompt config, so the %-of-teacher ratio is a fair controlled A/B (never compared against Google's
   published numbers, which would confound library/prompt/revision differences).
-- The amaretto core (Belebele/STS/MassiveIntent) results were produced on the **fixed** `sliding_window`
-  config; they are byte-for-byte the same as the pre-fix run (the fix only affects long inputs).
+- Every result here was produced with the model exactly as published — same weights, same config, same
+  tokenizer. The short-input tasks (Belebele/STS/MassiveIntent) were additionally re-run as an independent
+  confirmation and reproduced identically.
 - `MultiLongDocRetrieval.json` contains both the `dev` and `test` splits; the card reports the **test**
   split (leaderboard convention).

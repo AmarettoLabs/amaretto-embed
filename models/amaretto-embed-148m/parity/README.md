@@ -35,8 +35,8 @@ Three layers, by cost:
    floor (`MIN_FIDELITY`). Offline, instant. Catches a re-measurement that quietly degrades.
 2. **Weekly / on demand** (`validate_release.py --check-hf --check-model`) — downloads the published
    model, re-encodes `prompts.txt`, and asserts it still matches `torch_reference.json`. Catches
-   **silent changes to the published weights or tokenizer**: e.g. a tokenizer that stopped adding
-   `<bos>`/`<eos>` would shift every embedding and fail here.
+   **silent changes to the published weights or tokenizer** — any such change shifts the embeddings
+   and fails here.
 3. **Before publishing new GGUFs** (manual) — re-run the full measurement, which requires llama.cpp:
 
    ```bash

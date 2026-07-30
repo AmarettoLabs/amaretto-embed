@@ -123,8 +123,8 @@ def check_parity() -> list:
 def check_torch_reference() -> list:
     """Layer 2 (online): the PUBLISHED model still reproduces the committed vectors.
 
-    Catches silent changes to the published weights or tokenizer — e.g. a tokenizer
-    that stops adding <bos>/<eos> would shift every embedding and fail here.
+    Catches silent changes to the published weights or tokenizer: any such change
+    shifts the embeddings and fails here.
     """
     import numpy as np
     from sentence_transformers import SentenceTransformer
