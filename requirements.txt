@@ -1,0 +1,11 @@
+# Pinned to the stack used for the published slicing + distillation + evaluation.
+# Eval reproducibility depends on the mteb version — keep it pinned.
+mteb==2.18.3
+sentence-transformers==5.6.0
+torch>=2.2
+transformers>=4.44
+datasets>=2.20
+sentencepiece>=0.2.0
+protobuf>=4.25
+numpy>=1.26
+safetensors>=0.4

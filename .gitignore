@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.DS_Store
+# local pipeline scratch (not committed — see RECIPE.md)
+/data/
+/artifacts/
+/mteb_results/
