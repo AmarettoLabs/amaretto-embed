@@ -95,7 +95,7 @@ models/
     results/                      # raw MTEB result JSONs (teacher + student)
 ```
 
-Future models from other bases (e.g. Qwen, Granite) will add a `models/<name>/` entry and any
+Future models from other bases will add a `models/<name>/` entry and any
 base-specific adapter under `scripts/`.
 
 ## License
