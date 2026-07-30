@@ -1,14 +1,14 @@
 # amaretto-embed
 
 Compact, drop-in text-embedding models built by **slicing a teacher's vocabulary** and **distilling the
-quality back** — roughly half the size, ≥99% of retrieval. This repo is the method (recipes, training,
+quality back**, roughly half the size, ≥99% of retrieval. This repo is the method (recipes, training,
 evaluation) plus the reproducibility evidence for every shipped model.
 
 ## Why
 
 Large multilingual embedding models carry a vocabulary for *hundreds* of languages. If you only need a
 handful, most of those embedding rows are dead weight. amaretto-embed keeps the rows for a chosen set of
-languages (+ code), then distills the teacher's own outputs back into the smaller model — so it stays a
+languages (+ code), then distills the teacher's own outputs back into the smaller model so it stays a
 **drop-in replacement** (same embedding space, same API) at a fraction of the size.
 
 ## Models
@@ -31,7 +31,7 @@ Raw result JSONs: [`models/amaretto-embed-148m/results/`](models/amaretto-embed-
 | Long documents — MultiLongDocRetrieval (en+es, test) | nDCG@10 | **96.4%** |
 
 Retrieval and STS are the clean drop-in story. Classification (~98%) sits at the vocabulary-slicing
-ceiling — the *untrained* slice already floors there, so no amount of training recovers it. Long-form
+ceiling, the *untrained* slice already floors there, so no amount of training recovers it. Long-form
 retrieval (~96%) is the softest axis. Full detail and per-language tables: [`RECIPE.md`](models/amaretto-embed-148m/RECIPE.md).
 
 ## The method
