@@ -5,7 +5,7 @@ model card and in `../RECIPE.md`. Two folders, one per model, so any claim is a 
 
 ```
 embeddinggemma/        # teacher: google/embeddinggemma-300m
-amaretto-embed-148m/   # student: AmarettoLabs/amaretto-embed-148M
+amaretto-embed-148m/   # student: AmarettoLabs/amaretto-embed-148m
 ```
 
 Each contains the same five tasks:

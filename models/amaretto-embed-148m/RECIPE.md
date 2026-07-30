@@ -1,6 +1,6 @@
 # amaretto-embed-148m — recipe
 
-Exact configuration used to produce [`AmarettoLabs/amaretto-embed-148M`](https://huggingface.co/AmarettoLabs/amaretto-embed-148M).
+Exact configuration used to produce [`AmarettoLabs/amaretto-embed-148m`](https://huggingface.co/AmarettoLabs/amaretto-embed-148m).
 
 ## Summary
 

@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use amaretto-embed, please cite it as below."
+title: "amaretto-embed"
+abstract: "Compact, drop-in text-embedding models built by slicing a teacher's vocabulary and distilling the quality back."
+type: software
+authors:
+  - name: "AmarettoLabs"
+url: "https://github.com/AmarettoLabs/amaretto-embed"
+repository-artifact: "https://huggingface.co/AmarettoLabs/amaretto-embed-148m"
+version: "1.0.0"
+date-released: "2026-07-29"
+license: Apache-2.0

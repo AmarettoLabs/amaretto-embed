@@ -1,8 +1,12 @@
 # amaretto-embed
 
+[![validate](https://github.com/AmarettoLabs/amaretto-embed/actions/workflows/validate.yml/badge.svg)](https://github.com/AmarettoLabs/amaretto-embed/actions/workflows/validate.yml)
+
 Compact, drop-in text-embedding models built by **slicing a teacher's vocabulary** and **distilling the
 quality back**, roughly half the size, ≥99% of retrieval. This repo is the method (recipes, training,
 evaluation) plus the reproducibility evidence for every shipped model.
+
+Every number in the model card is backed by a committed [result JSON](models/amaretto-embed-148m/results/), and CI re-derives them on each push (`scripts/validate_release.py`).
 
 ## Why
 
@@ -15,7 +19,7 @@ languages (+ code), then distills the teacher's own outputs back into the smalle
 
 | model | base (teacher) | params | languages | card |
 |---|---|---|---|---|
-| **amaretto-embed-148m** | `google/embeddinggemma-300m` | ~148M (≈49%) | EN ES PT FR DE IT NL PL + code | [🤗 AmarettoLabs/amaretto-embed-148M](https://huggingface.co/AmarettoLabs/amaretto-embed-148M) |
+| **amaretto-embed-148m** | `google/embeddinggemma-300m` | ~148M (≈49%) | EN ES PT FR DE IT NL PL + code | [🤗 AmarettoLabs/amaretto-embed-148m](https://huggingface.co/AmarettoLabs/amaretto-embed-148m) |
 
 ### amaretto-embed-148m — benchmark (as % of EmbeddingGemma)
 
@@ -103,7 +107,7 @@ base-specific adapter under `scripts/`.
 - **Code in this repo:** Apache-2.0 (see [`LICENSE`](LICENSE)).
 - **Model weights:** governed by each model's own license, which follows its teacher. **amaretto-embed-148m
   is a Gemma derivative** and is distributed under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms) —
-  see the license and `NOTICE` on its [model page](https://huggingface.co/AmarettoLabs/amaretto-embed-148M).
+  see the license and `NOTICE` on its [model page](https://huggingface.co/AmarettoLabs/amaretto-embed-148m).
   Code license ≠ weights license; the Apache-2.0 here covers only the scripts.
 
 Built by [AmarettoLabs](https://huggingface.co/AmarettoLabs). Not affiliated with or endorsed by Google.
